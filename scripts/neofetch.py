@@ -197,17 +197,18 @@ def fetch_stats(token: str) -> dict:
         data = graphql(USER_QUERY, {"login": USERNAME, "after": after}, token)
         user = data["user"]
         page = user["repositories"]
-        repos += [r["nameWithOwner"] for r in page["nodes"]]
-        stars += sum(r["stargazerCount"] for r in page["nodes"])
+        nodes = [r for r in page["nodes"] or [] if r]
+        repos += [r["nameWithOwner"] for r in nodes]
+        stars += sum(r["stargazerCount"] for r in nodes)
         if not page["pageInfo"]["hasNextPage"]:
             break
         after = page["pageInfo"]["endCursor"]
 
-    contributed = [r["nameWithOwner"] for r in user["repositoriesContributedTo"]["nodes"]]
+    contributed = [r["nameWithOwner"] for r in user["repositoriesContributedTo"]["nodes"] or [] if r]
 
     # the last project I pushed to, skipping this profile repo (the workflow pushes here every night)
     last_push = next(
-        (r for r in user["recent"]["nodes"] if r and r["name"].lower() != USERNAME.lower() and r.get("pushedAt")),
+        (r for r in user["recent"]["nodes"] or [] if r and r["name"].lower() != USERNAME.lower() and r.get("pushedAt")),
         None,
     )
 
@@ -222,11 +223,13 @@ def fetch_stats(token: str) -> dict:
                                            "author": user["id"], "after": after},
                            token, allow_not_found=True)
             repo = data["repository"]
-            if repo is None or repo["defaultBranchRef"] is None:  # gone, private, or empty
+            branch = repo["defaultBranchRef"] if repo else None
+            target = branch["target"] if branch else None
+            if not target or "history" not in target:  # gone, private, or empty
                 break
-            history = repo["defaultBranchRef"]["target"]["history"]
-            for c in history["nodes"]:
-                if c["parents"]["totalCount"] > 1:  # skip merge commits so nothing is counted twice
+            history = target["history"]
+            for c in history["nodes"] or []:
+                if not c or c["parents"]["totalCount"] > 1:  # skip merge commits so nothing is counted twice
                     continue
                 commits += 1
                 additions += c["additions"]

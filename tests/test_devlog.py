@@ -191,6 +191,75 @@ class DevlogIoTests(unittest.TestCase):
         self.assertEqual(posts[0]["repo"], "swish-rl")
         self.assertEqual(posts[0]["title"], "M1: Physics")
 
+    def test_fetch_posts_skips_binary_blobs_empty_trees_and_null_commits(self) -> None:
+        responses = [
+            # empty repo with no default branch
+            {
+                "repository": {
+                    "url": "https://github.com/zuromu/unborn",
+                    "defaultBranchRef": None,
+                    "object": {"entries": []},
+                }
+            },
+            # empty tree / non-tree object (entries is None)
+            {
+                "repository": {
+                    "url": "https://github.com/zuromu/empty-tree",
+                    "defaultBranchRef": {"name": "main"},
+                    "object": {"entries": None},
+                }
+            },
+            # repo with a binary .md blob, an empty .md file, and a normal post
+            {
+                "repository": {
+                    "url": "https://github.com/zuromu/swish-rl",
+                    "defaultBranchRef": {"name": "main"},
+                    "object": {
+                        "entries": [
+                            {"name": "binary.md", "object": {"text": None}},
+                            {"name": "empty.md", "object": {"text": ""}},
+                            {"name": "m1.md", "object": {"text": "# M1: Physics\n"}},
+                        ]
+                    },
+                }
+            },
+            # empty.md has a missing history target
+            {"repository": {"defaultBranchRef": {"target": None}}},
+            # m1.md history includes a null commit node
+            {
+                "repository": {
+                    "defaultBranchRef": {
+                        "target": {
+                            "history": {
+                                "nodes": [None, {"committedDate": "2026-10-25T10:00:00Z"}],
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                            }
+                        }
+                    }
+                }
+            },
+        ]
+
+        sources = [("unborn", "docs/devlog"), ("empty-tree", "docs/devlog"), ("swish-rl", "docs/devlog")]
+        with mock.patch.object(devlog, "SOURCES", sources), \
+             mock.patch.object(devlog, "graphql", side_effect=responses):
+            posts = devlog.fetch_posts("tok")
+
+        self.assertEqual(posts, [
+            {
+                "title": "empty",
+                "url": "https://github.com/zuromu/swish-rl/blob/main/docs/devlog/empty.md",
+                "repo": "swish-rl",
+                "date": None,
+            },
+            {
+                "title": "M1: Physics",
+                "url": "https://github.com/zuromu/swish-rl/blob/main/docs/devlog/m1.md",
+                "repo": "swish-rl",
+                "date": "2026-10-25T10:00:00Z",
+            },
+        ])
+
 
 class DevlogMainTests(unittest.TestCase):
     def test_main_demo_prints_list_and_leaves_readme_alone(self) -> None:

@@ -38,6 +38,10 @@ CS student at Universitas Indonesia (international program), from Jakarta. This 
 **[PlatformBasedDevelopment](https://github.com/zuromu/PlatformBasedDevelopment)** is my personal portfolio site for the Platform-Based Development course, made with Django and [deployed on PWS](https://ahmad-hoesin-myportofolio.pws.cs.ui.ac.id).
 
 **[myportofolio_mobile](https://github.com/zuromu/myportofolio_mobile)** is the mobile version of that portfolio, written in Flutter for the same course. So far it's a home page with a few info cards and a menu grid.
+
+**[grow-your-garden-mobile](https://github.com/zuromu/grow-your-garden-mobile)** is the Flutter app for Grow Your Garden, our group's final project for the Platform-Based Development course.
+
+**[pbp-quiz3-prep](https://github.com/zuromu/pbp-quiz3-prep)** is my study notes and two mock quizzes for the PBP programming quiz 3 (Flutter forms, layouts, navigation and a Django REST backend). It's a small Jekyll site.
 <!-- projects:end -->
 
 ## devlog

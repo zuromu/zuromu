@@ -167,6 +167,19 @@ query($login: String!, $after: String) {
     repositoriesContributedTo(first: 100, includeUserRepositories: false,
                               contributionTypes: [COMMIT, PULL_REQUEST, REPOSITORY]) {
       totalCount
+      pageInfo { hasNextPage endCursor }
+      nodes { nameWithOwner }
+    }
+  }
+}
+"""
+
+CONTRIBUTED_QUERY = """
+query($login: String!, $after: String) {
+  user(login: $login) {
+    repositoriesContributedTo(first: 100, after: $after, includeUserRepositories: false,
+                              contributionTypes: [COMMIT, PULL_REQUEST, REPOSITORY]) {
+      pageInfo { hasNextPage endCursor }
       nodes { nameWithOwner }
     }
   }
@@ -204,7 +217,15 @@ def fetch_stats(token: str) -> dict:
             break
         after = page["pageInfo"]["endCursor"]
 
-    contributed = [r["nameWithOwner"] for r in user["repositoriesContributedTo"]["nodes"] or [] if r]
+    contrib_page = user["repositoriesContributedTo"]
+    contributed = [r["nameWithOwner"] for r in contrib_page["nodes"] or [] if r]
+    while True:
+        page_info = contrib_page.get("pageInfo") or {}
+        if not page_info.get("hasNextPage") or not page_info.get("endCursor"):
+            break
+        data = graphql(CONTRIBUTED_QUERY, {"login": USERNAME, "after": page_info["endCursor"]}, token)
+        contrib_page = data["user"]["repositoriesContributedTo"]
+        contributed += [r["nameWithOwner"] for r in contrib_page["nodes"] or [] if r]
 
     # the last project I pushed to, skipping this profile repo (the workflow pushes here every night)
     last_push = next(

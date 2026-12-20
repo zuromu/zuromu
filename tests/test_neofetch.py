@@ -346,6 +346,81 @@ class FetchStatsTests(unittest.TestCase):
         self.assertEqual(stats["deletions"], 5)
         self.assertEqual(stats["last_push"]["name"], "dropdone")
 
+    def test_fetch_stats_paginates_contributed_repos(self) -> None:
+        histories = {
+            "friend/one": [{"additions": 10, "deletions": 2, "parents": {"totalCount": 1}}],
+            "friend/two": [{"additions": 25, "deletions": 5, "parents": {"totalCount": 1}}],
+            "friend/three": [{"additions": 15, "deletions": 3, "parents": {"totalCount": 1}}],
+        }
+        contrib_pages = {
+            "contrib-1": {
+                "pageInfo": {"hasNextPage": True, "endCursor": "contrib-2"},
+                "nodes": [None, {"nameWithOwner": "friend/two"}],
+            },
+            "contrib-2": {
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                "nodes": [{"nameWithOwner": "friend/three"}],
+            },
+        }
+        seen_cursors = []
+
+        def fake_graphql(query: str, variables: dict, token: str, **kwargs) -> dict:
+            if "owner" in variables:
+                full_name = f"{variables['owner']}/{variables['name']}"
+                return {
+                    "repository": {
+                        "defaultBranchRef": {
+                            "target": {
+                                "history": {
+                                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                    "nodes": histories[full_name],
+                                }
+                            }
+                        }
+                    }
+                }
+            cursor = variables.get("after")
+            if cursor in contrib_pages:
+                self.assertIn("repositoriesContributedTo", query)
+                contrib_query = query.split("repositoriesContributedTo", 1)[1]
+                self.assertIn("after: $after", contrib_query)
+                self.assertIn("pageInfo", contrib_query)
+                self.assertIn("hasNextPage", contrib_query)
+                self.assertIn("endCursor", contrib_query)
+                seen_cursors.append(cursor)
+                return {"user": {"repositoriesContributedTo": contrib_pages[cursor]}}
+            return {
+                "user": {
+                    "id": "U_1",
+                    "followers": {"totalCount": 1},
+                    "contributionsCollection": {"contributionCalendar": {"totalContributions": 10}},
+                    "recent": {"nodes": []},
+                    "repositories": {
+                        "totalCount": 0,
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                        "nodes": [],
+                    },
+                    "repositoriesContributedTo": {
+                        "totalCount": 3,
+                        "pageInfo": {"hasNextPage": True, "endCursor": "contrib-1"},
+                        "nodes": [{"nameWithOwner": "friend/one"}],
+                    },
+                }
+            }
+
+        with mock.patch.object(neofetch, "graphql", side_effect=fake_graphql):
+            stats = neofetch.fetch_stats("tok")
+
+        contrib_block = neofetch.USER_QUERY.split("repositoriesContributedTo", 1)[1]
+        self.assertIn("pageInfo", contrib_block)
+        self.assertIn("hasNextPage", contrib_block)
+        self.assertIn("endCursor", contrib_block)
+        self.assertEqual(seen_cursors, ["contrib-1", "contrib-2"])
+        self.assertEqual(stats["contributed"], 3)
+        self.assertEqual(stats["commits"], 3)
+        self.assertEqual(stats["additions"], 50)
+        self.assertEqual(stats["deletions"], 10)
+
 
 class MainTests(unittest.TestCase):
     def run_main(self, argv: list[str], **env: str) -> str:

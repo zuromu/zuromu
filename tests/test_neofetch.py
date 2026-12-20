@@ -289,6 +289,63 @@ class FetchStatsTests(unittest.TestCase):
         self.assertEqual(stats["additions"], 40)
         self.assertEqual(stats["deletions"], 10)
 
+    def test_fetch_stats_skips_null_nodes_and_missing_history(self) -> None:
+        responses = [
+            {
+                "user": {
+                    "id": "U_1",
+                    "followers": {"totalCount": 2},
+                    "contributionsCollection": {"contributionCalendar": {"totalContributions": 20}},
+                    "recent": {"nodes": [
+                        None,
+                        {"name": "dropdone", "pushedAt": "2026-11-19T12:00:00Z"},
+                    ]},
+                    "repositories": {
+                        "totalCount": 2,
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                        "nodes": [
+                            None,
+                            {"nameWithOwner": "zuromu/dropdone", "stargazerCount": 2},
+                        ],
+                    },
+                    "repositoriesContributedTo": {
+                        "totalCount": 2,
+                        "nodes": [
+                            None,
+                            {"nameWithOwner": "friend/app"},
+                        ],
+                    },
+                }
+            },
+            # history for zuromu/dropdone includes a null commit node
+            {
+                "repository": {
+                    "defaultBranchRef": {
+                        "target": {
+                            "history": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": [
+                                    None,
+                                    {"additions": 30, "deletions": 5, "parents": {"totalCount": 1}},
+                                ],
+                            }
+                        }
+                    }
+                }
+            },
+            # history for friend/app has a non-commit or empty target
+            {"repository": {"defaultBranchRef": {"target": {}}}},
+        ]
+
+        with mock.patch.object(neofetch, "graphql", side_effect=responses):
+            stats = neofetch.fetch_stats("tok")
+
+        self.assertEqual(stats["stars"], 2)
+        self.assertEqual(stats["commits"], 1)
+        self.assertEqual(stats["additions"], 30)
+        self.assertEqual(stats["deletions"], 5)
+        self.assertEqual(stats["last_push"]["name"], "dropdone")
+
 
 class MainTests(unittest.TestCase):
     def run_main(self, argv: list[str], **env: str) -> str:

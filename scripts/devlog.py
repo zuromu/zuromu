@@ -69,8 +69,13 @@ def commit_dates(repo: str, path: str, token: str) -> list[str]:
     dates, after = [], None
     while True:
         data = graphql(FIRST_COMMIT_QUERY, {"owner": USERNAME, "name": repo, "path": path, "after": after}, token)
-        history = data["repository"]["defaultBranchRef"]["target"]["history"]
-        dates += [n["committedDate"] for n in history["nodes"]]
+        repo_data = data["repository"]
+        branch = repo_data["defaultBranchRef"] if repo_data else None
+        target = branch["target"] if branch else None
+        if not target or "history" not in target:
+            return dates
+        history = target["history"]
+        dates += [n["committedDate"] for n in history["nodes"] or [] if n]
         page = history.get("pageInfo") or {}
         if not page.get("hasNextPage"):
             return dates
@@ -83,11 +88,12 @@ def fetch_posts(token: str) -> list[dict]:
         data = graphql(FOLDER_QUERY, {"owner": USERNAME, "name": repo, "expr": f"HEAD:{folder}"},
                        token, allow_not_found=True)
         repository = data["repository"]
-        if not repository or not repository["object"]:  # repo is private or gone, or no devlog yet
+        # repo is private or gone, empty, or has no devlog yet
+        if not repository or not repository["object"] or not repository["defaultBranchRef"]:
             continue
         branch = repository["defaultBranchRef"]["name"]
-        for entry in repository["object"]["entries"]:
-            if not entry["name"].endswith(".md") or not entry["object"]:
+        for entry in repository["object"].get("entries") or []:
+            if not entry["name"].endswith(".md") or not entry["object"] or entry["object"].get("text") is None:
                 continue
             path = f"{folder}/{entry['name']}"
             dates = commit_dates(repo, path, token)

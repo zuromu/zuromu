@@ -41,13 +41,16 @@ jobs:
       - name: Run the script tests
         run: python3 -m unittest discover -s tests
 
+      # if one of these breaks someday, the rest still runs and gets committed,
+      # and the broken one stays as it was the day before
+
       - name: Draw the neofetch card
+        id: card
+        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USER: ${{ github.repository_owner }}
         run: python3 scripts/neofetch.py
-
-      # if one of these breaks someday, the rest still runs and the card still gets committed
 
       - name: Draw the dribbling ball
         continue-on-error: true
@@ -99,3 +102,10 @@ jobs:
             sleep $((attempt * 3))
           done
           test "$pushed" = 1
+
+      - name: Fail the run if the card was not drawn
+        # the card is the top of the profile, so don't let the run look fine without it
+        if: steps.card.outcome == 'failure'
+        run: |
+          echo "the neofetch card could not be drawn, see the step above"
+          exit 1

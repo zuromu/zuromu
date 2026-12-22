@@ -62,7 +62,8 @@ SPEEDS = [5.5, 6.0, 6.4, 6.7, 6.92, 7.04, 7.18, 7.36, 8.1, 8.9]
 WOBBLE_SPEED, WOBBLE_ANGLE = 0.007, 0.7  # standard deviation: fraction of speed, degrees
 
 DT = 1 / 600
-MAX_TIME = 3.4
+MAX_TIME = 3.4  # after this, the shot ends the next time the ball lands
+GIVE_UP = 8.0  # or here, in case it's stuck on the rim and never lands
 LEFT_M, RIGHT_M, TOP_M = -0.9, BOARD_X + 0.75, 4.95  # what the picture shows, in meters
 
 RESULTS = {
@@ -104,7 +105,7 @@ def simulate(power: int, seed: int | None) -> Shot:
     first_touch, t, next_sample = None, 0.0, 0.0
     touch_before_make, came_down_at = None, None  # where it first fell back through rim height
 
-    while t < MAX_TIME:
+    while t < GIVE_UP:
         if t >= next_sample:
             shot.path.append((t, x, y))
             next_sample += 1 / 60
@@ -132,6 +133,8 @@ def simulate(power: int, seed: int | None) -> Shot:
         if y - BALL_R < 0 and vy < 0:
             y, vy, vx = BALL_R, -vy * FLOOR_BOUNCE, vx * 0.9
             shot.floor_at = shot.floor_at or t
+            if t >= MAX_TIME:
+                break
 
         if shot.made_at is None and py > RIM_HEIGHT >= y and vy < 0:
             came_down_at = x if came_down_at is None else came_down_at

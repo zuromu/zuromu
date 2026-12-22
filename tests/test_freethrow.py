@@ -62,6 +62,22 @@ class SimulateTests(unittest.TestCase):
         for power, seed, result in cases:
             self.assertEqual(freethrow.simulate(power, seed).result, result, (power, seed))
 
+    def test_ball_never_stops_in_midair(self) -> None:
+        for power in range(1, 11):
+            for seed in range(1, 21):
+                _, x, y = freethrow.simulate(power, seed).path[-1]
+                if freethrow.LEFT_M < x < freethrow.RIGHT_M:  # otherwise it bounced out of the picture
+                    self.assertAlmostEqual(y, freethrow.BALL_R, delta=0.01, msg=f"power {power}, seed {seed}")
+
+    def test_waits_for_a_ball_rolling_on_the_rim_but_not_forever(self) -> None:
+        rolls_in = freethrow.simulate(8, 91)
+        self.assertEqual(rolls_in.result, "rattle")
+        self.assertAlmostEqual(rolls_in.path[-1][2], freethrow.BALL_R, delta=0.01)
+
+        stuck = freethrow.simulate(8, 2045)  # wedged between the back rim and the backboard
+        self.assertEqual(stuck.result, "back")
+        self.assertAlmostEqual(stuck.end, freethrow.GIVE_UP, delta=0.01)
+
 
 class SvgAndScoreboardTests(unittest.TestCase):
     def test_build_svg_shows_the_word_for_each_kind_of_result(self) -> None:

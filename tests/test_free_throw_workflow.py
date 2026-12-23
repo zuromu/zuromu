@@ -35,6 +35,14 @@ class FailureCommentTests(unittest.TestCase):
                 with self.subTest(title=title, outcome=outcome):
                     self.assertTrue(failure_comment_runs(title, outcome))
 
+    def test_a_stuck_shot_fails_before_the_job_is_cancelled(self) -> None:
+        # a job that runs out of time is cancelled, and failure() is false then
+        job_limit = re.search(r"^    timeout-minutes: (\d+)$", WORKFLOW.read_text(encoding="utf-8"), re.MULTILINE)
+        shot_limit = re.search(r"^        timeout-minutes: (\d+)$", step("Take the shot and push the scoreboard"),
+                               re.MULTILINE)
+        self.assertIsNotNone(shot_limit, "the shot step has no time limit of its own")
+        self.assertLess(int(shot_limit[1]), int(job_limit[1]))
+
     def test_leaves_issues_that_are_not_shots_alone(self) -> None:
         for title in ("shooting star idea", "shootout mode"):
             for outcome in ("failure", "skipped"):

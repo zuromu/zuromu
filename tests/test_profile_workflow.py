@@ -30,6 +30,13 @@ class CardFailureTests(unittest.TestCase):
         self.assertIn("        id: card\n", card)
         self.assertIn("        continue-on-error: true\n", card)
 
+    def test_a_stuck_card_leaves_time_for_the_rest(self) -> None:
+        # when the whole job runs out of time it gets cancelled, and nothing is committed
+        job = re.search(r"(?m)^    timeout-minutes: (\d+)$", WORKFLOW.read_text(encoding="utf-8"))
+        card = re.search(r"(?m)^        timeout-minutes: (\d+)$", step("Draw the neofetch card"))
+        self.assertIsNotNone(card, "the card step has no time limit of its own")
+        self.assertLessEqual(int(card.group(1)), int(job.group(1)) / 2)
+
     def test_run_still_fails_after_the_commit(self) -> None:
         names = re.findall(r"^      - name: (.+)$", WORKFLOW.read_text(encoding="utf-8"), re.MULTILINE)
         self.assertEqual(names[-2:], ["Commit what changed", "Fail the run if the card was not drawn"])

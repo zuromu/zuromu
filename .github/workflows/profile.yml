@@ -51,6 +51,8 @@ jobs:
       - name: Draw the neofetch card
         id: card
         continue-on-error: true
+        # by far the slowest step. if it hangs, stop it before the whole job runs out of time
+        timeout-minutes: 5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USER: ${{ github.repository_owner }}

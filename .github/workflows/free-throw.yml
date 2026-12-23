@@ -26,6 +26,9 @@ jobs:
 
       - name: Take the shot and push the scoreboard
         id: shot
+        # if git hangs, stop here while there's still time to say so on the issue.
+        # when the whole job runs out of time it gets cancelled, and nobody gets a reply
+        timeout-minutes: 3
         env:
           # the title is typed by whoever opened the issue, so it only ever goes in
           # through an env var, and the script checks it's exactly "shoot <1 to 10>"

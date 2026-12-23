@@ -1,4 +1,4 @@
-"""Checks that a failed neofetch card does not stop the rest of the nightly refresh."""
+"""Checks where a profile refresh starts from, and that a failed neofetch card does not stop the rest of it."""
 
 from __future__ import annotations
 
@@ -17,11 +17,25 @@ def step(name: str) -> str:
     return re.split(r"\n      - ", text.split(f"- name: {name}\n", 1)[1])[0]
 
 
+class CheckoutTests(unittest.TestCase):
+    def test_a_refresh_that_waited_starts_from_the_newest_main(self) -> None:
+        text = WORKFLOW.read_text(encoding="utf-8")
+        checkout = re.split(r"\n      - ", text.split("- uses: actions/checkout@", 1)[1])[0]
+        self.assertRegex(checkout, r"(?m)^          ref: main$")
+
+
 class CardFailureTests(unittest.TestCase):
     def test_card_failure_lets_the_other_steps_run(self) -> None:
         card = step("Draw the neofetch card")
         self.assertIn("        id: card\n", card)
         self.assertIn("        continue-on-error: true\n", card)
+
+    def test_a_stuck_card_leaves_time_for_the_rest(self) -> None:
+        # when the whole job runs out of time it gets cancelled, and nothing is committed
+        job = re.search(r"(?m)^    timeout-minutes: (\d+)$", WORKFLOW.read_text(encoding="utf-8"))
+        card = re.search(r"(?m)^        timeout-minutes: (\d+)$", step("Draw the neofetch card"))
+        self.assertIsNotNone(card, "the card step has no time limit of its own")
+        self.assertLessEqual(int(card.group(1)), int(job.group(1)) / 2)
 
     def test_run_still_fails_after_the_commit(self) -> None:
         names = re.findall(r"^      - name: (.+)$", WORKFLOW.read_text(encoding="utf-8"), re.MULTILINE)

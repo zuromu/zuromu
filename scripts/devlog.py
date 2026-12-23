@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from github_api import graphql
@@ -58,8 +60,15 @@ query($owner: String!, $name: String!, $path: String!, $after: String) {
 
 
 def title_of(text: str, filename: str) -> str:
+    fence = ""  # what opened the current code block. a "# " line in there is a comment, not a heading
     for line in text.splitlines():
-        if line.startswith("# "):
+        mark = re.match(r"\s*(`{3,}|~{3,})(.*)", line)
+        if fence:
+            if mark and mark[1].startswith(fence) and not mark[2].strip():
+                fence = ""
+        elif mark and not (mark[1][0] == "`" and "`" in mark[2]):  # ```code``` on one line opens nothing
+            fence = mark[1]
+        elif line.startswith("# "):
             return line[2:].strip()
     return filename.removesuffix(".md").replace("-", " ")
 
@@ -99,7 +108,7 @@ def fetch_posts(token: str) -> list[dict]:
             dates = commit_dates(repo, path, token)
             posts.append({
                 "title": title_of(entry["object"]["text"], entry["name"]),
-                "url": f"{repository['url']}/blob/{branch}/{path}",
+                "url": f"{repository['url']}/blob/{branch}/{quote(path)}",
                 "repo": repo,
                 "date": min(dates) if dates else None,
             })

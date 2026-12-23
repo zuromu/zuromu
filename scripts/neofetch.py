@@ -164,21 +164,18 @@ query($login: String!, $after: String) {
       pageInfo { hasNextPage endCursor }
       nodes { nameWithOwner stargazerCount }
     }
-    repositoriesContributedTo(first: 100, includeUserRepositories: false,
-                              contributionTypes: [COMMIT, PULL_REQUEST, REPOSITORY]) {
-      totalCount
-      pageInfo { hasNextPage endCursor }
-      nodes { nameWithOwner }
-    }
   }
 }
 """
 
+# the slowest part, so it gets its own query. GitHub can answer with a 504 when
+# one query takes too long
 CONTRIBUTED_QUERY = """
 query($login: String!, $after: String) {
   user(login: $login) {
     repositoriesContributedTo(first: 100, after: $after, includeUserRepositories: false,
                               contributionTypes: [COMMIT, PULL_REQUEST, REPOSITORY]) {
+      totalCount
       pageInfo { hasNextPage endCursor }
       nodes { nameWithOwner }
     }
@@ -217,15 +214,15 @@ def fetch_stats(token: str) -> dict:
             break
         after = page["pageInfo"]["endCursor"]
 
-    contrib_page = user["repositoriesContributedTo"]
-    contributed = [r["nameWithOwner"] for r in contrib_page["nodes"] or [] if r]
+    contributed, after = [], None
     while True:
-        page_info = contrib_page.get("pageInfo") or {}
-        if not page_info.get("hasNextPage") or not page_info.get("endCursor"):
-            break
-        data = graphql(CONTRIBUTED_QUERY, {"login": USERNAME, "after": page_info["endCursor"]}, token)
+        data = graphql(CONTRIBUTED_QUERY, {"login": USERNAME, "after": after}, token)
         contrib_page = data["user"]["repositoriesContributedTo"]
         contributed += [r["nameWithOwner"] for r in contrib_page["nodes"] or [] if r]
+        page_info = contrib_page.get("pageInfo") or {}
+        after = page_info.get("endCursor")
+        if not page_info.get("hasNextPage") or not after:
+            break
 
     # the last project I pushed to, skipping this profile repo (the workflow pushes here every night)
     last_push = next(
@@ -261,7 +258,7 @@ def fetch_stats(token: str) -> dict:
 
     return {
         "repos": user["repositories"]["totalCount"],
-        "contributed": user["repositoriesContributedTo"]["totalCount"],
+        "contributed": contrib_page["totalCount"],
         "stars": stars,
         "followers": user["followers"]["totalCount"],
         "contributions": user["contributionsCollection"]["contributionCalendar"]["totalContributions"],

@@ -23,6 +23,11 @@ def graphql(query: str, variables: dict, token: str, *, allow_not_found: bool = 
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
                 data = json.load(response)
+            # a query that timed out can also come back as a normal 200 with this error in it
+            if attempt < 2 and any((e.get("message") or "").startswith("Something went wrong while executing your query")
+                                   for e in data.get("errors") or []):
+                time.sleep(5 * (attempt + 1))
+                continue
             break
         except urllib.error.HTTPError as err:
             # GitHub sometimes 502s on bigger queries, so just try again

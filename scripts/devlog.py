@@ -17,6 +17,7 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from github_api import graphql
@@ -107,7 +108,7 @@ def fetch_posts(token: str) -> list[dict]:
             dates = commit_dates(repo, path, token)
             posts.append({
                 "title": title_of(entry["object"]["text"], entry["name"]),
-                "url": f"{repository['url']}/blob/{branch}/{path}",
+                "url": f"{repository['url']}/blob/{branch}/{quote(path)}",
                 "repo": repo,
                 "date": min(dates) if dates else None,
             })

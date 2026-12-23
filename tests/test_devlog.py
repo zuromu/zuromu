@@ -152,6 +152,27 @@ class DevlogIoTests(unittest.TestCase):
         self.assertEqual(posts[0]["date"], "2026-10-25T10:00:00Z")
         self.assertEqual(fake.call_args_list[2].args[1]["after"], "cursor-1")
 
+    def test_fetch_posts_escapes_file_names_in_links(self) -> None:
+        name = "m2 court (v2) #1.md"
+        responses = [
+            {"repository": {
+                "url": "https://github.com/zuromu/swish-rl",
+                "defaultBranchRef": {"name": "main"},
+                "object": {"entries": [{"name": name, "object": {"text": "# M2\n"}}]},
+            }},
+            {"repository": {"defaultBranchRef": {"target": {"history": {
+                "nodes": [{"committedDate": "2026-11-20T10:00:00Z"}],
+            }}}}},
+        ]
+
+        with mock.patch.object(devlog, "graphql", side_effect=responses) as fake:
+            posts = devlog.fetch_posts("tok")
+
+        self.assertEqual(posts[0]["url"], "https://github.com/zuromu/swish-rl/blob/main/docs/devlog/"
+                                          "m2%20court%20%28v2%29%20%231.md")
+        # the history query needs the real name, or it finds no commits and the date goes missing
+        self.assertEqual(fake.call_args_list[1].args[1]["path"], f"docs/devlog/{name}")
+
     def test_fetch_posts_skips_private_or_missing_repo(self) -> None:
         class FakeResponse:
             def __init__(self, payload: dict) -> None:

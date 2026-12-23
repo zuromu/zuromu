@@ -28,6 +28,23 @@ class DevlogHelperTests(unittest.TestCase):
             "m1 physics sandbox",
         )
 
+    def test_title_of_ignores_comments_in_code_blocks(self) -> None:
+        for fence in ("```", "~~~"):
+            code = f"{fence}sh\n# install it first\npip install pygame\n{fence}\n"
+            with self.subTest(fence=fence, heading=True):
+                self.assertEqual(devlog.title_of(f"{code}# Real Title\n", "m2.md"), "Real Title")
+            with self.subTest(fence=fence, heading=False):
+                self.assertEqual(devlog.title_of(f"## Setup\n{code}", "m2-court.md"), "m2 court")
+
+    def test_title_of_only_closes_a_code_block_with_its_own_fence(self) -> None:
+        for name, code in {
+            "one line": "```pip install pygame```\n",
+            "longer fence": "````md\n```sh\n# not this\n```\n# or this\n````\n",
+            "other fence": "~~~md\n```sh\n# not this\n~~~\n",
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(devlog.title_of(f"{code}# Real Title\n", "m2.md"), "Real Title")
+
     def test_nice_date_converts_to_jakarta(self) -> None:
         self.assertEqual(devlog.nice_date(None), "")
         # 20:00 UTC on Oct 24 is 03:00 WIB on Oct 25

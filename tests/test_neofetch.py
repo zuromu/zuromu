@@ -226,6 +226,43 @@ class FetchStatsTests(unittest.TestCase):
         self.assertEqual(stats["deletions"], 25)
         self.assertEqual(stats["last_push"]["name"], "dropdone")
 
+    def test_fetch_stats_reads_every_page_of_a_repos_history(self) -> None:
+        def history(additions: int, deletions: int, cursor: str | None = None) -> dict:
+            return {"repository": {"defaultBranchRef": {"target": {"history": {
+                "pageInfo": {"hasNextPage": cursor is not None, "endCursor": cursor},
+                "nodes": [{"additions": additions, "deletions": deletions, "parents": {"totalCount": 1}}],
+            }}}}}
+
+        responses = [
+            {"user": {
+                "id": "U_1",
+                "followers": {"totalCount": 1},
+                "contributionsCollection": {"contributionCalendar": {"totalContributions": 10}},
+                "recent": {"nodes": []},
+                "repositories": {
+                    "totalCount": 2,
+                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    "nodes": [{"nameWithOwner": "zuromu/dropdone", "stargazerCount": 0},
+                              {"nameWithOwner": "zuromu/sceleton", "stargazerCount": 0}],
+                },
+            }},
+            {"user": {"repositoriesContributedTo": {"totalCount": 0, "nodes": []}}},
+            history(100, 10, cursor="history-1"),
+            history(20, 2),
+            history(3, 1),
+        ]
+
+        with mock.patch.object(neofetch, "graphql", side_effect=responses) as gql:
+            stats = neofetch.fetch_stats("tok")
+
+        asked = [call.args[1] for call in gql.call_args_list if call.args[0] == neofetch.HISTORY_QUERY]
+        # the second repo has to start from its own first page again
+        self.assertEqual([(v["name"], v["after"]) for v in asked],
+                         [("dropdone", None), ("dropdone", "history-1"), ("sceleton", None)])
+        for part in ("after: $after", "hasNextPage", "endCursor"):
+            self.assertIn(part, neofetch.HISTORY_QUERY)
+        self.assertEqual((stats["commits"], stats["additions"], stats["deletions"]), (3, 123, 13))
+
     def test_fetch_stats_skips_not_found_repo_history(self) -> None:
         class FakeResponse:
             def __init__(self, payload: dict) -> None:

@@ -15,6 +15,9 @@ if str(SCRIPTS) not in sys.path:
 
 import github_api
 
+TIMED_OUT = ("Something went wrong while executing your query. This may be the result of a timeout, "
+             "or it could be a GitHub bug.")
+
 
 class FakeResponse:
     def __init__(self, payload: dict) -> None:
@@ -109,6 +112,34 @@ class GraphqlTests(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", return_value=FakeResponse({"errors": [{"message": "bad"}]})):
             with self.assertRaises(RuntimeError):
                 github_api.graphql("q", {}, "tok")
+
+    def test_retries_query_that_timed_out_inside_github_then_succeeds(self) -> None:
+        timed_out = {"data": {"user": None}, "errors": [{"message": TIMED_OUT}]}
+        calls = [FakeResponse(timed_out), FakeResponse({"data": {"n": 3}})]
+        with mock.patch("urllib.request.urlopen", side_effect=calls), \
+             mock.patch("time.sleep") as sleep_mock:
+            result = github_api.graphql("q", {}, "tok")
+
+        self.assertEqual(result, {"n": 3})
+        self.assertEqual(sleep_mock.call_args_list, [mock.call(5)])
+
+    def test_raises_when_the_query_keeps_timing_out_inside_github(self) -> None:
+        calls = [FakeResponse({"data": None, "errors": [{"message": TIMED_OUT}]}) for _ in range(3)]
+        with mock.patch("urllib.request.urlopen", side_effect=calls), \
+             mock.patch("time.sleep") as sleep_mock:
+            with self.assertRaisesRegex(RuntimeError, "Something went wrong"):
+                github_api.graphql("q", {}, "tok")
+        self.assertEqual(sleep_mock.call_args_list, [mock.call(5), mock.call(10)])
+
+    def test_does_not_retry_other_graphql_errors(self) -> None:
+        for error in ({"message": "bad"}, {"type": "RATE_LIMITED"}, {"message": None}):
+            with self.subTest(error=error), \
+                 mock.patch("urllib.request.urlopen", return_value=FakeResponse({"errors": [error]})) as open_mock, \
+                 mock.patch("time.sleep") as sleep_mock:
+                with self.assertRaises(RuntimeError):
+                    github_api.graphql("q", {}, "tok")
+                open_mock.assert_called_once()
+                sleep_mock.assert_not_called()
 
     def test_allows_not_found_errors_when_opted_in(self) -> None:
         payload = {

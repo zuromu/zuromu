@@ -154,10 +154,6 @@ class FetchStatsTests(unittest.TestCase):
                         "pageInfo": {"hasNextPage": True, "endCursor": "c1"},
                         "nodes": [{"nameWithOwner": "zuromu/dropdone", "stargazerCount": 3}],
                     },
-                    "repositoriesContributedTo": {
-                        "totalCount": 1,
-                        "nodes": [{"nameWithOwner": "friend/app"}],
-                    },
                 }
             },
             {
@@ -174,6 +170,10 @@ class FetchStatsTests(unittest.TestCase):
                         "pageInfo": {"hasNextPage": False, "endCursor": None},
                         "nodes": [{"nameWithOwner": "zuromu/empty", "stargazerCount": 1}],
                     },
+                }
+            },
+            {
+                "user": {
                     "repositoriesContributedTo": {
                         "totalCount": 1,
                         "nodes": [{"nameWithOwner": "friend/app"}],
@@ -253,6 +253,12 @@ class FetchStatsTests(unittest.TestCase):
                             "pageInfo": {"hasNextPage": False, "endCursor": None},
                             "nodes": [{"nameWithOwner": "zuromu/dropdone", "stargazerCount": 2}],
                         },
+                    }
+                }
+            },
+            {
+                "data": {
+                    "user": {
                         "repositoriesContributedTo": {
                             "totalCount": 1,
                             "nodes": [{"nameWithOwner": "friend/gone-repo"}],
@@ -308,6 +314,10 @@ class FetchStatsTests(unittest.TestCase):
                             {"nameWithOwner": "zuromu/dropdone", "stargazerCount": 2},
                         ],
                     },
+                }
+            },
+            {
+                "user": {
                     "repositoriesContributedTo": {
                         "totalCount": 2,
                         "nodes": [
@@ -354,10 +364,12 @@ class FetchStatsTests(unittest.TestCase):
         }
         contrib_pages = {
             "contrib-1": {
+                "totalCount": 3,
                 "pageInfo": {"hasNextPage": True, "endCursor": "contrib-2"},
                 "nodes": [None, {"nameWithOwner": "friend/two"}],
             },
             "contrib-2": {
+                "totalCount": 3,
                 "pageInfo": {"hasNextPage": False, "endCursor": None},
                 "nodes": [{"nameWithOwner": "friend/three"}],
             },
@@ -411,7 +423,8 @@ class FetchStatsTests(unittest.TestCase):
         with mock.patch.object(neofetch, "graphql", side_effect=fake_graphql):
             stats = neofetch.fetch_stats("tok")
 
-        contrib_block = neofetch.USER_QUERY.split("repositoriesContributedTo", 1)[1]
+        contrib_block = neofetch.CONTRIBUTED_QUERY.split("repositoriesContributedTo", 1)[1]
+        self.assertIn("totalCount", contrib_block)
         self.assertIn("pageInfo", contrib_block)
         self.assertIn("hasNextPage", contrib_block)
         self.assertIn("endCursor", contrib_block)
@@ -420,6 +433,54 @@ class FetchStatsTests(unittest.TestCase):
         self.assertEqual(stats["commits"], 3)
         self.assertEqual(stats["additions"], 50)
         self.assertEqual(stats["deletions"], 10)
+
+    def test_fetch_stats_asks_for_contributed_repos_once_and_on_their_own(self) -> None:
+        repo_pages = {
+            None: {
+                "totalCount": 2,
+                "pageInfo": {"hasNextPage": True, "endCursor": "repos-1"},
+                "nodes": [{"nameWithOwner": "zuromu/dropdone", "stargazerCount": 3}],
+            },
+            "repos-1": {
+                "totalCount": 2,
+                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                "nodes": [{"nameWithOwner": "zuromu/sceleton", "stargazerCount": 1}],
+            },
+        }
+        queries = []
+
+        def fake_graphql(query: str, variables: dict, token: str, **kwargs) -> dict:
+            if "owner" in variables:
+                return {"repository": {"defaultBranchRef": {"target": {"history": {
+                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    "nodes": [{"additions": 10, "deletions": 2, "parents": {"totalCount": 1}}],
+                }}}}}
+            queries.append(query)
+            user = {}
+            if "contributionsCollection" in query:
+                user |= {
+                    "id": "U_1",
+                    "followers": {"totalCount": 1},
+                    "contributionsCollection": {"contributionCalendar": {"totalContributions": 10}},
+                    "recent": {"nodes": []},
+                    "repositories": repo_pages[variables["after"]],
+                }
+            if "repositoriesContributedTo" in query:
+                user["repositoriesContributedTo"] = {
+                    "totalCount": 1,
+                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    "nodes": [{"nameWithOwner": "friend/app"}],
+                }
+            return {"user": user}
+
+        with mock.patch.object(neofetch, "graphql", side_effect=fake_graphql):
+            stats = neofetch.fetch_stats("tok")
+
+        contributed = [q for q in queries if "repositoriesContributedTo" in q]
+        self.assertEqual(len(contributed), 1)
+        self.assertNotIn("contributionsCollection", contributed[0])
+        self.assertEqual((stats["repos"], stats["contributed"], stats["stars"]), (2, 1, 4))
+        self.assertEqual((stats["commits"], stats["additions"], stats["deletions"]), (3, 30, 6))
 
 
 class MainTests(unittest.TestCase):

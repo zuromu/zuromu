@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -87,6 +88,17 @@ class SvgAndScoreboardTests(unittest.TestCase):
             svg = freethrow.build_svg(theme, shot, "x")
             ET.fromstring(svg)
             self.assertIn(f">{freethrow.RESULTS[shot.result][1]}</text>", svg)
+
+    def test_miss_is_not_called_while_the_ball_is_above_the_rim(self) -> None:
+        for power, seed in [(6, 127), (7, 112), (8, 125)]:  # these bounce high off the rim
+            shot = freethrow.simulate(power, seed)
+            self.assertIsNone(shot.made_at, (power, seed))
+            svg = freethrow.build_svg(freethrow.THEMES["dark"], shot, "x")
+            hidden_until = float(re.search(r"@keyframes reveal\{0%,([\d.]+)%\{opacity:0\}", svg).group(1))
+            duration = float(re.search(r"animation-duration:([\d.]+)s", svg).group(1))
+            reveal = hidden_until / 100 * duration
+            above = [t for t, _, y in shot.path if y > freethrow.RIM_HEIGHT and t > reveal + 0.01]
+            self.assertEqual(above, [], (power, seed))
 
     def test_caption_for_entry_and_empty(self) -> None:
         self.assertEqual(freethrow.caption_for(None), "no shots yet, be the first")

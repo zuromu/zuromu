@@ -305,7 +305,9 @@ def build_svg(theme: dict, shot: Shot | None, caption: str) -> str:
 
         # the result, showing up once the shot is decided
         made, word, _ = RESULTS[shot.result]
-        reveal = shot.made_at + 0.2 if shot.made_at is not None else min(shot.end, 1.6)
+        # a miss can bounce high off the rim, so wait until it can't drop in anymore
+        last_above = max((t for t, _, y in shot.path if y > RIM_HEIGHT), default=0.0)
+        reveal = shot.made_at + 0.2 if shot.made_at is not None else min(shot.end, max(1.6, last_above))
         css.append(f"@keyframes reveal{{0%,{pct(reveal, period)}{{opacity:0}}{pct(reveal + 0.15, period)},"
                    f"{pct(period - 0.1, period)}{{opacity:1}}100%{{opacity:0}}}}")
         css.append("#result{animation-name:reveal}")

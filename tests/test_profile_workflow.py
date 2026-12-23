@@ -37,6 +37,14 @@ class CardFailureTests(unittest.TestCase):
         self.assertIsNotNone(card, "the card step has no time limit of its own")
         self.assertLessEqual(int(card.group(1)), int(job.group(1)) / 2)
 
+    def test_a_stuck_city_leaves_time_for_the_commit(self) -> None:
+        # it's the last step before the commit, so a stuck one would lose everything drawn before it
+        job = re.search(r"(?m)^    timeout-minutes: (\d+)$", WORKFLOW.read_text(encoding="utf-8"))
+        card = re.search(r"(?m)^        timeout-minutes: (\d+)$", step("Draw the neofetch card"))
+        city = re.search(r"(?m)^        timeout-minutes: (\d+)$", step("Draw the 3D city"))
+        self.assertIsNotNone(city, "the city step has no time limit of its own")
+        self.assertLess(int(card.group(1)) + int(city.group(1)), int(job.group(1)))
+
     def test_run_still_fails_after_the_commit(self) -> None:
         names = re.findall(r"^      - name: (.+)$", WORKFLOW.read_text(encoding="utf-8"), re.MULTILINE)
         self.assertEqual(names[-2:], ["Commit what changed", "Fail the run if the card was not drawn"])

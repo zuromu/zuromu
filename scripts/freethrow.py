@@ -13,7 +13,7 @@ little, like a real one, so the right power usually goes in but not always.
 
     python3 scripts/freethrow.py --demo 7     preview a shot in dist/, changes nothing else
     python3 scripts/freethrow.py shoot        what the workflow runs (reads TITLE, SHOOTER, ISSUE)
-    python3 scripts/freethrow.py render       draws the court if there's no picture yet
+    python3 scripts/freethrow.py render       draws the last shot again if its picture is missing or outdated
 """
 
 from __future__ import annotations
@@ -367,6 +367,18 @@ def draw(data: dict) -> None:
             build_svg(theme, shot, caption_for(last)), encoding="utf-8")
 
 
+def render(data: dict) -> bool:
+    """Redraw the picture if it's missing or an older version of this script drew it."""
+    shots = data["shots"]
+    if shots and (DIST / picture_name(len(shots), "dark")).exists():
+        last = shots[-1]
+        if simulate(last["power"], last["issue"]).result != last["result"]:
+            return False  # the physics changed since, and the picture has to match the scoreboard
+    before = {p.name: p.read_text(encoding="utf-8") for p in DIST.glob("shot-*.svg")}
+    draw(data)
+    return before != {p.name: p.read_text(encoding="utf-8") for p in DIST.glob("shot-*.svg")}
+
+
 def profile_url(shooter: str) -> str:
     # bots have no profile at github.com/name[bot], their page lives under /apps/
     if shooter.endswith("[bot]"):
@@ -472,9 +484,7 @@ def main() -> None:
     elif args.command == "shoot":
         shoot()
     elif args.command == "render":
-        data = load()
-        if not (DIST / picture_name(len(data["shots"]), "dark")).exists():
-            draw(data)
+        if render(load()):
             print("drew the court")
     else:
         parser.print_help()

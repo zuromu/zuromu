@@ -295,6 +295,31 @@ class ShootFlowTests(unittest.TestCase):
         self.assertEqual(out.getvalue().count("drew the court"), 1)
         self.assertTrue((self.dist_dir / "shot-0-dark.svg").exists())
 
+    def run_render(self) -> str:
+        with mock.patch.object(sys, "argv", ["freethrow.py", "render"]), \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            freethrow.main()
+        return out.getvalue()
+
+    def test_render_redraws_a_picture_from_an_older_script(self) -> None:
+        self.run_shoot("shoot 7", "alice", 1)
+        picture = self.dist_dir / "shot-1-dark.svg"
+        current = picture.read_text(encoding="utf-8")
+        picture.write_text("old", encoding="utf-8")
+        self.assertIn("drew the court", self.run_render())
+        self.assertEqual(picture.read_text(encoding="utf-8"), current)
+        self.assertEqual(self.run_render(), "")
+
+    def test_render_keeps_a_picture_that_would_contradict_the_scoreboard(self) -> None:
+        self.run_shoot("shoot 7", "alice", 1)
+        saved = json.loads(self.data_file.read_text(encoding="utf-8"))
+        saved["shots"][0]["result"] = "short"  # what an older script scored it as
+        self.data_file.write_text(json.dumps(saved), encoding="utf-8")
+        picture = self.dist_dir / "shot-1-dark.svg"
+        picture.write_text("old", encoding="utf-8")
+        self.assertEqual(self.run_render(), "")
+        self.assertEqual(picture.read_text(encoding="utf-8"), "old")
+
     def test_update_readme_exits_when_markers_missing(self) -> None:
         self.readme.write_text("no markers here\n", encoding="utf-8")
         with self.assertRaises(SystemExit):

@@ -1,4 +1,4 @@
-"""Runs the workflow steps that push to main, with a fake git that cannot reach GitHub at first."""
+"""Runs the workflow steps that push to main, when GitHub cannot be reached at first or a free throw lands meanwhile."""
 
 from __future__ import annotations
 
@@ -58,6 +58,62 @@ class PushRetryTests(unittest.TestCase):
                 code, calls = run_step(workflow, name, fails=99)
                 self.assertNotEqual(code, 0)
                 self.assertNotIn("push", calls)
+
+
+class FreeThrowDuringRefreshTests(unittest.TestCase):
+    """The refresh commit step, with real git, after it redrew the picture of shot 2."""
+
+    def refresh(self, new_shot: bool) -> dict[str, str]:
+        """What main has in dist/ after the refresh."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+            for who in ("AUTHOR", "COMMITTER"):
+                env |= {f"GIT_{who}_NAME": "test", f"GIT_{who}_EMAIL": "test@example.com"}
+
+            def git(where: str, *args: str) -> str:
+                return subprocess.run(["git", *args], cwd=root / where, env=env, check=True,
+                                      capture_output=True, text=True).stdout
+
+            def write(where: str, files: dict[str, str]) -> None:
+                for name, text in files.items():
+                    (root / where / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / where / name).write_text(text, encoding="utf-8")
+
+            git(".", "init", "-q", "--bare", "-b", "main", "origin.git")
+            git(".", "init", "-q", "-b", "main", "shooter")
+            git("shooter", "remote", "add", "origin", "../origin.git")
+            write("shooter", {"README.md": "hi", "data/free-throws.json": "2 shots",
+                              "dist/card.svg": "old", "dist/shot-2-dark.svg": "old"})
+            git("shooter", "add", "-A")
+            git("shooter", "commit", "-qm", "start")
+            git("shooter", "push", "-q", "origin", "main")
+            git(".", "clone", "-q", "origin.git", "refresh")
+            write("refresh", {"dist/card.svg": "new", "dist/shot-2-dark.svg": "redrawn"})
+            if new_shot:
+                (root / "shooter/dist/shot-2-dark.svg").unlink()
+                write("shooter", {"data/free-throws.json": "3 shots", "dist/shot-3-dark.svg": "shot 3"})
+                git("shooter", "add", "-A")
+                git("shooter", "commit", "-qm", "shot")
+                git("shooter", "push", "-q", "origin", "main")
+
+            sleep = root / "bin" / "sleep"
+            write("bin", {"sleep": "#!/bin/sh\n"})
+            sleep.chmod(0o755)
+            result = subprocess.run(["bash", "-e", "-c", run_block("profile.yml", "Commit what changed")],
+                                    cwd=root / "refresh", capture_output=True, text=True,
+                                    env={**env, "PATH": f"{sleep.parent}{os.pathsep}{env['PATH']}"})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            names = git("origin.git", "ls-tree", "--name-only", "main", "dist/").split()
+            return {name: git("origin.git", "show", f"main:{name}") for name in names}
+
+    def test_redrawn_picture_is_pushed(self) -> None:
+        self.assertEqual(self.refresh(new_shot=False),
+                         {"dist/card.svg": "new", "dist/shot-2-dark.svg": "redrawn"})
+
+    def test_new_shot_wins_over_the_redrawn_picture(self) -> None:
+        self.assertEqual(self.refresh(new_shot=True),
+                         {"dist/card.svg": "new", "dist/shot-3-dark.svg": "shot 3"})
 
 
 if __name__ == "__main__":

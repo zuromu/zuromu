@@ -70,7 +70,7 @@ jobs:
           GITHUB_USER: ${{ github.repository_owner }}
         run: python3 scripts/devlog.py
 
-      - name: Draw the free-throw court, if nobody has shot yet
+      - name: Draw the free-throw court, if its picture is missing or outdated
         continue-on-error: true
         run: python3 scripts/freethrow.py render
 
@@ -92,6 +92,10 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # a free throw that landed while this ran replaced the last picture, so drop our redraw of it
+          if git fetch -q origin main && ! git diff --quiet HEAD origin/main -- data/free-throws.json; then
+            git checkout -q HEAD -- dist/shot-* || true
+          fi
           git add dist README.md
           if git diff --quiet --staged; then
             echo "nothing changed"

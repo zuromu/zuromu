@@ -20,6 +20,8 @@
 
 CS student at Universitas Indonesia (international program), from Jakarta. This is where my uni projects and side stuff end up.
 
+My portfolio is a pop-up book you can open and step into: **[zuromu.dev](https://zuromu.dev)**
+
 ## projects
 
 <!-- projects:start -->

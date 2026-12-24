@@ -63,8 +63,11 @@ jobs:
           REPLY_FILE: ${{ runner.temp }}/reply.md
         run: |
           if [ ! -f "$REPLY_FILE" ]; then echo "not a shot, nothing to reply"; exit 0; fi
-          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$REPLY_FILE"
-          gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY"
+          # GitHub can be out of reach for a moment. each call gets its own tries,
+          # so a failed close never posts the reply twice
+          retry() { "$@" || { sleep 3; "$@"; } || { sleep 6; "$@"; }; }
+          retry gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$REPLY_FILE"
+          retry gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY"
 
       - name: Say so if the shot did not go through
         # only for titles the script treats as a shot, and not if the shot was
@@ -74,6 +77,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ github.event.issue.number }}
         run: |
-          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
+          retry() { "$@" || { sleep 3; "$@"; } || { sleep 6; "$@"; }; }
+          retry gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" \
             --body "That shot did not go through. Open a new issue and try again."
-          gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY"
+          retry gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY"

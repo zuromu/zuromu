@@ -1,4 +1,4 @@
-"""Runs the workflow steps that push to main, when GitHub cannot be reached at first or a free throw lands meanwhile."""
+"""Runs the workflow steps that push to main or reply to a shot, when GitHub cannot be reached at first or a free throw lands meanwhile."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from pathlib import Path
 
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 STEPS = (("free-throw.yml", "Take the shot and push the scoreboard"), ("profile.yml", "Commit what changed"))
+REPLY_STEPS = ("Reply and close the issue", "Say so if the shot did not go through")
 
 # writes down every call, and fails as many fetches and pulls as $FAILS says
 GIT = """#!/bin/sh
@@ -20,6 +21,12 @@ case "$1" in
   fetch|pull) test "$(grep -cE 'fetch|pull' calls)" -gt "$FAILS" ;;
   diff) exit 1 ;; # there is something to commit
 esac
+"""
+
+# "gh issue comment" and "gh issue close" each fail as many times as $FAILS says. writes down the ones that worked
+GH = """#!/bin/sh
+echo "$2" >> tries
+test "$(grep -c "$2" tries)" -gt "$FAILS" && echo "$2" >> calls
 """
 
 
@@ -44,6 +51,24 @@ def run_step(workflow: str, name: str, fails: int) -> tuple[int, list[str]]:
         return result.returncode, (Path(tmp) / "calls").read_text(encoding="utf-8").split()
 
 
+def run_reply(name: str, fails: int, reply: bool = True) -> tuple[int, list[str]]:
+    """Exit code of a step that answers the issue, and what it got done there."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for command, script in (("gh", GH), ("sleep", "#!/bin/sh\n")):
+            path = Path(tmp) / command
+            path.write_text(script, encoding="utf-8")
+            path.chmod(0o755)
+        calls, reply_file = Path(tmp) / "calls", Path(tmp) / "reply.md"
+        calls.touch()
+        if reply:
+            reply_file.write_text("Swish!", encoding="utf-8")
+        env = {**os.environ, "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}", "FAILS": str(fails), "ISSUE": "1",
+               "REPLY_FILE": str(reply_file), "GITHUB_REPOSITORY": "someone/repo"}
+        result = subprocess.run(["bash", "-e", "-c", run_block("free-throw.yml", name)], cwd=tmp, env=env,
+                                capture_output=True)
+        return result.returncode, calls.read_text(encoding="utf-8").split()
+
+
 class PushRetryTests(unittest.TestCase):
     def test_retries_when_github_cannot_be_reached_at_first(self) -> None:
         for workflow, name in STEPS:
@@ -58,6 +83,23 @@ class PushRetryTests(unittest.TestCase):
                 code, calls = run_step(workflow, name, fails=99)
                 self.assertNotEqual(code, 0)
                 self.assertNotIn("push", calls)
+
+
+class ReplyRetryTests(unittest.TestCase):
+    def test_replies_once_and_closes_when_github_cannot_be_reached_at_first(self) -> None:
+        for name in REPLY_STEPS:
+            with self.subTest(step=name):
+                self.assertEqual(run_reply(name, fails=2), (0, ["comment", "close"]))
+
+    def test_fails_and_leaves_the_issue_open_when_github_stays_unreachable(self) -> None:
+        for name in REPLY_STEPS:
+            with self.subTest(step=name):
+                code, calls = run_reply(name, fails=99)
+                self.assertNotEqual(code, 0)
+                self.assertEqual(calls, [])
+
+    def test_says_nothing_when_there_is_no_reply(self) -> None:
+        self.assertEqual(run_reply("Reply and close the issue", fails=0, reply=False), (0, []))
 
 
 class FreeThrowDuringRefreshTests(unittest.TestCase):

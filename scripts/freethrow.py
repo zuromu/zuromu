@@ -331,7 +331,8 @@ def build_svg(theme: dict, shot: Shot | None, caption: str) -> str:
 def caption_for(entry: dict | None) -> str:
     if not entry:
         return "no shots yet, be the first"
-    return f"{entry['shooter']} took a {entry['power']}"
+    article = "an" if entry["power"] == 8 else "a"
+    return f"{entry['shooter']} took {article} {entry['power']}"
 
 
 # ---------------------------------------------------------------------------

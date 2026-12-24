@@ -104,6 +104,12 @@ class SvgAndScoreboardTests(unittest.TestCase):
         self.assertEqual(freethrow.caption_for(None), "no shots yet, be the first")
         self.assertEqual(freethrow.caption_for({"shooter": "alice", "power": 4}), "alice took a 4")
 
+    def test_caption_says_an_before_eight(self) -> None:
+        for power in range(1, 11):
+            article = "an" if power == 8 else "a"
+            with self.subTest(power=power):
+                self.assertEqual(freethrow.caption_for({"shooter": "sam", "power": power}), f"sam took {article} {power}")
+
     def test_build_svg_valid_xml_idle_and_shot(self) -> None:
         shot = freethrow.simulate(7, 1)
         for theme in freethrow.THEMES.values():

@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
 from pathlib import Path
 
-WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOWS = ROOT / ".github" / "workflows"
 STEPS = (("free-throw.yml", "Take the shot and push the scoreboard"), ("profile.yml", "Commit what changed"))
 REPLY_STEPS = ("Reply and close the issue", "Say so if the shot did not go through")
 
@@ -27,6 +31,15 @@ esac
 GH = """#!/bin/sh
 echo "$2" >> tries
 test "$(grep -c "$2" tries)" -gt "$FAILS" && echo "$2" >> calls
+"""
+
+# real git, but someone else's shot lands right before the first push
+RACING_GIT = """#!/bin/sh
+if [ "$1" = push ] && [ ! -e "$RIVAL/pushed" ]; then
+  touch "$RIVAL/pushed"
+  "$REAL_GIT" -C "$RIVAL" push -q origin main || exit 1
+fi
+exec "$REAL_GIT" "$@"
 """
 
 
@@ -100,6 +113,60 @@ class ReplyRetryTests(unittest.TestCase):
 
     def test_says_nothing_when_there_is_no_reply(self) -> None:
         self.assertEqual(run_reply("Reply and close the issue", fails=0, reply=False), (0, []))
+
+
+class TwoShotsAtOnceTests(unittest.TestCase):
+    """The shot step, with real git and the real script, when another shot is pushed first."""
+
+    def test_both_shots_count_when_another_one_lands_first(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+            for who in ("AUTHOR", "COMMITTER"):
+                env |= {f"GIT_{who}_NAME": "test", f"GIT_{who}_EMAIL": "test@example.com"}
+
+            def git(where: str, *args: str) -> str:
+                return subprocess.run(["git", *args], cwd=root / where, env=env, check=True,
+                                      capture_output=True, text=True).stdout
+
+            git(".", "init", "-q", "--bare", "-b", "main", "origin.git")
+            git(".", "init", "-q", "-b", "main", "alice")
+            git("alice", "remote", "add", "origin", "../origin.git")
+            (root / "alice/scripts").mkdir()
+            shutil.copy(ROOT / "scripts/freethrow.py", root / "alice/scripts")
+            (root / "alice/README.md").write_text("<!-- freethrow:start -->\n<!-- freethrow:end -->\n", encoding="utf-8")
+            git("alice", "add", "-A")
+            git("alice", "commit", "-qm", "start")
+            git("alice", "push", "-q", "origin", "main")
+            git(".", "clone", "-q", "origin.git", "bob")
+
+            # alice's shot is ready, and goes out while bob's is being taken
+            subprocess.run([sys.executable, "scripts/freethrow.py", "shoot"], cwd=root / "alice", check=True,
+                           capture_output=True, env={**env, "TITLE": "shoot 7", "SHOOTER": "alice", "ISSUE": "1"})
+            git("alice", "add", "-A", "data", "dist", "README.md")
+            git("alice", "commit", "-qm", "shot 1")
+
+            (root / "bin").mkdir()
+            for command, script in (("git", RACING_GIT), ("sleep", "#!/bin/sh\n")):
+                (root / "bin" / command).write_text(script, encoding="utf-8")
+                (root / "bin" / command).chmod(0o755)
+            block = run_block("free-throw.yml", "Take the shot and push the scoreboard")
+            result = subprocess.run(["bash", "-e", "-c", block], cwd=root / "bob", capture_output=True, text=True,
+                                    env={**env, "PATH": f"{root / 'bin'}{os.pathsep}{env['PATH']}",
+                                         "REAL_GIT": shutil.which("git"), "RIVAL": str(root / "alice"),
+                                         "TITLE": "shoot 5", "SHOOTER": "bob", "ISSUE": "2",
+                                         "REPLY_FILE": str(root / "reply.md")})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((root / "alice/pushed").exists(), "the other shot never got in between")
+
+            shots = json.loads(git("origin.git", "show", "main:data/free-throws.json"))["shots"]
+            self.assertEqual([(s["issue"], s["shooter"], s["power"]) for s in shots], [(1, "alice", 7), (2, "bob", 5)])
+            self.assertEqual(git("origin.git", "ls-tree", "--name-only", "main", "dist/").split(),
+                             ["dist/shot-2-dark.svg", "dist/shot-2-light.svg"])
+            readme = git("origin.git", "show", "main:README.md")
+            self.assertIn("[alice]", readme)
+            self.assertIn("[bob]", readme)
+            self.assertIn("out of 2", (root / "reply.md").read_text(encoding="utf-8"))
 
 
 class FreeThrowDuringRefreshTests(unittest.TestCase):

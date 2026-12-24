@@ -45,6 +45,11 @@ class DevlogHelperTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(devlog.title_of(f"{code}# Real Title\n", "m2.md"), "Real Title")
 
+    def test_title_of_skips_blank_headings(self) -> None:
+        # a blank title would be a link nobody can see or click
+        self.assertEqual(devlog.title_of("# \n\nStill writing this one.\n", "m2-court.md"), "m2 court")
+        self.assertEqual(devlog.title_of("# \n# M2: Court\n", "m2-court.md"), "M2: Court")
+
     def test_nice_date_converts_to_jakarta(self) -> None:
         self.assertEqual(devlog.nice_date(None), "")
         # 20:00 UTC on Oct 24 is 03:00 WIB on Oct 25

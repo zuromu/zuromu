@@ -68,7 +68,7 @@ def title_of(text: str, filename: str) -> str:
                 fence = ""
         elif mark and not (mark[1][0] == "`" and "`" in mark[2]):  # ```code``` on one line opens nothing
             fence = mark[1]
-        elif line.startswith("# "):
+        elif line.startswith("# ") and line[2:].strip():  # a blank one is no title
             return line[2:].strip()
     return filename.removesuffix(".md").replace("-", " ")
 

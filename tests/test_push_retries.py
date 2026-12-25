@@ -172,7 +172,8 @@ class TwoShotsAtOnceTests(unittest.TestCase):
 class FreeThrowDuringRefreshTests(unittest.TestCase):
     """The refresh commit step, with real git, after it redrew the picture of shot 2."""
 
-    def refresh(self, new_shot: bool) -> dict[str, str]:
+    def refresh(self, new_shot: bool, *, race: bool = False,
+                refresh_card: bool = True, had_shot: bool = True) -> dict[str, str]:
         """What main has in dist/ after the refresh."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -192,27 +193,40 @@ class FreeThrowDuringRefreshTests(unittest.TestCase):
             git(".", "init", "-q", "--bare", "-b", "main", "origin.git")
             git(".", "init", "-q", "-b", "main", "shooter")
             git("shooter", "remote", "add", "origin", "../origin.git")
-            write("shooter", {"README.md": "hi", "data/free-throws.json": "2 shots",
-                              "dist/card.svg": "old", "dist/shot-2-dark.svg": "old"})
+            initial = {"README.md": "hi", "data/free-throws.json": "2 shots", "dist/card.svg": "old"}
+            if had_shot:
+                initial["dist/shot-2-dark.svg"] = "old"
+            write("shooter", initial)
             git("shooter", "add", "-A")
             git("shooter", "commit", "-qm", "start")
             git("shooter", "push", "-q", "origin", "main")
             git(".", "clone", "-q", "origin.git", "refresh")
-            write("refresh", {"dist/card.svg": "new", "dist/shot-2-dark.svg": "redrawn"})
+            updates = {"dist/shot-2-dark.svg": "redrawn"}
+            if refresh_card:
+                updates["dist/card.svg"] = "new"
+            write("refresh", updates)
             if new_shot:
-                (root / "shooter/dist/shot-2-dark.svg").unlink()
+                shot_path = root / "shooter/dist/shot-2-dark.svg"
+                if shot_path.exists():
+                    shot_path.unlink()
                 write("shooter", {"data/free-throws.json": "3 shots", "dist/shot-3-dark.svg": "shot 3"})
                 git("shooter", "add", "-A")
                 git("shooter", "commit", "-qm", "shot")
-                git("shooter", "push", "-q", "origin", "main")
+                if not race:
+                    git("shooter", "push", "-q", "origin", "main")
 
-            sleep = root / "bin" / "sleep"
             write("bin", {"sleep": "#!/bin/sh\n"})
-            sleep.chmod(0o755)
+            (root / "bin/sleep").chmod(0o755)
+            run_env = {**env, "PATH": f"{root / 'bin'}{os.pathsep}{env['PATH']}"}
+            if race:
+                write("bin", {"git": RACING_GIT})
+                (root / "bin/git").chmod(0o755)
+                run_env |= {"REAL_GIT": shutil.which("git"), "RIVAL": str(root / "shooter")}
             result = subprocess.run(["bash", "-e", "-c", run_block("profile.yml", "Commit what changed")],
-                                    cwd=root / "refresh", capture_output=True, text=True,
-                                    env={**env, "PATH": f"{sleep.parent}{os.pathsep}{env['PATH']}"})
+                                    cwd=root / "refresh", capture_output=True, text=True, env=run_env)
             self.assertEqual(result.returncode, 0, result.stderr)
+            if race:
+                self.assertTrue((root / "shooter/pushed").exists(), "the new shot never raced the refresh")
             names = git("origin.git", "ls-tree", "--name-only", "main", "dist/").split()
             return {name: git("origin.git", "show", f"main:{name}") for name in names}
 
@@ -222,6 +236,18 @@ class FreeThrowDuringRefreshTests(unittest.TestCase):
 
     def test_new_shot_wins_over_the_redrawn_picture(self) -> None:
         self.assertEqual(self.refresh(new_shot=True),
+                         {"dist/card.svg": "new", "dist/shot-3-dark.svg": "shot 3"})
+
+    def test_new_shot_wins_when_pushed_during_refresh_push(self) -> None:
+        self.assertEqual(self.refresh(new_shot=True, race=True),
+                         {"dist/card.svg": "new", "dist/shot-3-dark.svg": "shot 3"})
+
+    def test_new_shot_wins_when_only_the_shot_picture_was_redrawn(self) -> None:
+        self.assertEqual(self.refresh(new_shot=True, race=True, refresh_card=False),
+                         {"dist/card.svg": "old", "dist/shot-3-dark.svg": "shot 3"})
+
+    def test_new_shot_wins_over_newly_drawn_missing_picture(self) -> None:
+        self.assertEqual(self.refresh(new_shot=True, had_shot=False),
                          {"dist/card.svg": "new", "dist/shot-3-dark.svg": "shot 3"})
 
 

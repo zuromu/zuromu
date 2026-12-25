@@ -27,7 +27,8 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # more than the limits of the steps below together, so the commit always gets its turn
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
@@ -60,6 +61,8 @@ jobs:
 
       - name: Draw the dribbling ball
         continue-on-error: true
+        # normally a second, but enough for one GitHub request to use all its retries
+        timeout-minutes: 2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USER: ${{ github.repository_owner }}
@@ -67,6 +70,7 @@ jobs:
 
       - name: Update the devlog list
         continue-on-error: true
+        timeout-minutes: 2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USER: ${{ github.repository_owner }}
@@ -96,21 +100,32 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # a free throw that landed while this ran replaced the last picture, so drop our redraw of it
-          if git fetch -q origin main && ! git diff --quiet HEAD origin/main -- data/free-throws.json; then
-            git checkout -q HEAD -- dist/shot-* || true
-          fi
           git add dist README.md
           if git diff --quiet --staged; then
             echo "nothing changed"
             exit 0
           fi
           git commit -m "chore: refresh profile"
-          # a free throw may push while this runs, so rebase onto the newest main and retry.
-          # GitHub can also be out of reach for a moment, so a failed pull gets another try too
+          # a free throw may push while this runs (or between fetch and push). if it replaced the last
+          # picture, drop our redraw of it before rebasing so it never conflicts, and retry if GitHub hiccups
           pushed=0
           for attempt in 1 2 3; do
-            if git pull -q --rebase origin main && git push -q origin HEAD:main; then pushed=1; break; fi
+            if git fetch -q origin main; then
+              parent=$(git rev-parse HEAD~1)
+              if ! git diff --quiet "$parent" origin/main -- data/free-throws.json && ! git diff --quiet "$parent" HEAD -- 'dist/shot-*'; then
+                git reset -q --soft "$parent"
+                git reset -q HEAD -- 'dist/shot-*' 2>/dev/null || true
+                rm -f dist/shot-*
+                git checkout -q "$parent" -- 'dist/shot-*' 2>/dev/null || true
+                if git diff --quiet --staged; then
+                  pushed=1
+                  break
+                fi
+                git commit -q -m "chore: refresh profile"
+              fi
+              if git rebase -q origin/main && git push -q origin HEAD:main; then pushed=1; break; fi
+              git rebase --abort 2>/dev/null || true
+            fi
             sleep $((attempt * 3))
           done
           test "$pushed" = 1

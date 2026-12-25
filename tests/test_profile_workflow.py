@@ -45,6 +45,20 @@ class CardFailureTests(unittest.TestCase):
         self.assertIsNotNone(city, "the city step has no time limit of its own")
         self.assertLess(int(card.group(1)) + int(city.group(1)), int(job.group(1)))
 
+    def test_the_commit_still_runs_when_every_step_that_asks_github_is_stuck(self) -> None:
+        # when GitHub is slow it's slow for all of them, so their limits have to fit in the job together
+        text = WORKFLOW.read_text(encoding="utf-8")
+        names = re.findall(r"^      - name: (.+)$", text, re.MULTILINE)
+        waiting = [name for name in names if "GITHUB_TOKEN:" in step(name)]
+        self.assertEqual(len(waiting), 4)
+        total = 0
+        for name in waiting:
+            limit = re.search(r"(?m)^        timeout-minutes: (\d+)$", step(name))
+            self.assertIsNotNone(limit, f"{name!r} has no time limit of its own")
+            total += int(limit.group(1))
+        job = re.search(r"(?m)^    timeout-minutes: (\d+)$", text)
+        self.assertLessEqual(total + 3, int(job.group(1)))  # 3 minutes for the setup, the tests and the commit
+
     def test_run_still_fails_after_the_commit(self) -> None:
         names = re.findall(r"^      - name: (.+)$", WORKFLOW.read_text(encoding="utf-8"), re.MULTILINE)
         self.assertEqual(names[-2:], ["Commit what changed", "Fail the run if the card was not drawn"])

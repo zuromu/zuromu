@@ -27,7 +27,8 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # more than the limits of the steps below together, so the commit always gets its turn
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
@@ -60,6 +61,8 @@ jobs:
 
       - name: Draw the dribbling ball
         continue-on-error: true
+        # normally a second, but enough for one GitHub request to use all its retries
+        timeout-minutes: 2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USER: ${{ github.repository_owner }}
@@ -67,6 +70,7 @@ jobs:
 
       - name: Update the devlog list
         continue-on-error: true
+        timeout-minutes: 2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USER: ${{ github.repository_owner }}

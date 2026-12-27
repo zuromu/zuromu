@@ -29,18 +29,23 @@ My portfolio is a pop-up book you can open and step into: **[zuromu.dev](https:/
 
 **[Dropdone](https://github.com/zuromu/dropdone)** is a tiny checklist that lives in the Mac menu bar. Click the icon, check things off, get back to work. Written in Swift.
 
-**[Cesium Guard](https://github.com/zuromu/cesium-guard-mvp)** is what my team made for the RISTEK Mini Hackathon 2025. It's a dashboard for tracking radioactive contamination in shrimp exports, built with React and Flask.
-
-**[tiny-agent](https://github.com/zuromu/tiny-agent)** is a small AI agent I wrote in Python to understand how tools like Claude Code work. It's one file, about 170 lines, and a model runs in a loop with three tools: list files, read a file and run a shell command.
-
-**[Wanderer's Koperasi Quest](https://github.com/zuromu/Wanderers-Koperasi)** is a small browser RPG about how koperasi (cooperatives) work. Made with friends in Phaser, and you can [play it in your browser](https://wanderers-koperasi.vercel.app/).
-
 **[swish-rl](https://github.com/zuromu/swish-rl)** is a 2D basketball game where an AI is supposed to learn how to shoot using reinforcement learning. Still very early, right now it's a ball that falls and bounces.
 
 **[PlatformBasedDevelopment](https://github.com/zuromu/PlatformBasedDevelopment)** is my personal portfolio site for the Platform-Based Development course, made with Django and [deployed on PWS](https://ahmad-hoesin-myportofolio.pws.cs.ui.ac.id).
 
 **[myportofolio_mobile](https://github.com/zuromu/myportofolio_mobile)** is the mobile version of that portfolio, written in Flutter for the same course. So far it's a home page with a few info cards and a menu grid.
 <!-- projects:end -->
+
+## open source
+
+I also fix bugs in tools other people use. So far 22 of my pull requests were merged into 16 projects. A few of them:
+
+- [pipx](https://github.com/pypa/pipx/pull/2662): when a script install stops halfway, the next run starts clean
+- [Mermaid](https://github.com/mermaid-js/mermaid/pull/9297): blank lines before a second front-matter fence are read correctly
+- [delta](https://github.com/dandavison/delta/pull/2389): opening a single patch file shows it as a diff
+- [waveform-playlist](https://github.com/naomiaro/waveform-playlist/pull/1345): a clip can be removed even when others on its track overlap
+
+The full list is the paper town in [my portfolio](https://zuromu.dev), one house per project.
 
 ## devlog
 

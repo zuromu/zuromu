@@ -173,7 +173,7 @@ class FreeThrowDuringRefreshTests(unittest.TestCase):
     """The refresh commit step, with real git, after it redrew the picture of shot 2."""
 
     def refresh(self, new_shot: bool, *, race: bool = False,
-                refresh_card: bool = True, had_shot: bool = True) -> dict[str, str]:
+                refresh_card: bool = True, had_shot: bool = True, city: tuple[str, ...] = ()) -> dict[str, str]:
         """What main has in dist/ after the refresh."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -196,6 +196,7 @@ class FreeThrowDuringRefreshTests(unittest.TestCase):
             initial = {"README.md": "hi", "data/free-throws.json": "2 shots", "dist/card.svg": "old"}
             if had_shot:
                 initial["dist/shot-2-dark.svg"] = "old"
+            initial |= {f"dist/{name}": "old" for name in city}
             write("shooter", initial)
             git("shooter", "add", "-A")
             git("shooter", "commit", "-qm", "start")
@@ -204,6 +205,7 @@ class FreeThrowDuringRefreshTests(unittest.TestCase):
             updates = {"dist/shot-2-dark.svg": "redrawn"}
             if refresh_card:
                 updates["dist/card.svg"] = "new"
+            updates |= {f"profile-3d-contrib/{name}": "new" for name in city}
             write("refresh", updates)
             if new_shot:
                 shot_path = root / "shooter/dist/shot-2-dark.svg"
@@ -249,6 +251,17 @@ class FreeThrowDuringRefreshTests(unittest.TestCase):
     def test_new_shot_wins_over_newly_drawn_missing_picture(self) -> None:
         self.assertEqual(self.refresh(new_shot=True, had_shot=False),
                          {"dist/card.svg": "new", "dist/shot-3-dark.svg": "shot 3"})
+
+    def test_new_city_replaces_the_one_the_readme_shows(self) -> None:
+        # a city that doesn't make it into dist/ fails nothing, the profile would just keep showing the old one
+        settings = json.loads((ROOT / "scripts/city-colors.json").read_text(encoding="utf-8"))
+        city = tuple(setting["fileName"] for setting in settings)
+        shown = re.findall(r'"dist/(city-[^"]+)"', (ROOT / "README.md").read_text(encoding="utf-8"))
+        # only the names matter here, the README is free to stop showing a city
+        self.assertLessEqual(set(shown), set(city))
+        self.assertEqual(self.refresh(new_shot=False, city=city),
+                         {"dist/card.svg": "new", "dist/shot-2-dark.svg": "redrawn",
+                          **{f"dist/{name}": "new" for name in city}})
 
 
 if __name__ == "__main__":

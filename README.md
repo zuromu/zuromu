@@ -38,10 +38,11 @@ My portfolio is a pop-up book you can open and step into: **[zuromu.dev](https:/
 
 ## open source
 
-I also fix bugs in tools other people use. So far 27 of my pull requests were merged into 19 projects. A few of them:
+I also fix bugs in tools other people use. So far 28 of my pull requests were merged into 20 projects. A few of them:
 
 - [pipx](https://github.com/pypa/pipx/pull/2662): when a script install stops halfway, the next run starts clean
 - [Mermaid](https://github.com/mermaid-js/mermaid/pull/9297): blank lines before a second front-matter fence are read correctly
+- [Umami](https://github.com/umami-software/umami/pull/5000): deleting a user no longer deletes the reports they made for their team
 - [delta](https://github.com/dandavison/delta/pull/2389): opening a single patch file shows it as a diff
 - [waveform-playlist](https://github.com/naomiaro/waveform-playlist/pull/1345): a clip can be removed even when others on its track overlap
 

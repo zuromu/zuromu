@@ -38,7 +38,7 @@ My portfolio is a pop-up book you can open and step into: **[zuromu.dev](https:/
 
 ## open source
 
-I also fix bugs in tools other people use. So far 36 of my pull requests were merged into 26 projects. A few of them:
+I also fix bugs in tools other people use. So far 37 of my pull requests were merged into 27 projects. A few of them:
 
 - [pipx](https://github.com/pypa/pipx/pull/2662): when a script install stops halfway, the next run starts clean
 - [Mermaid](https://github.com/mermaid-js/mermaid/pull/9297): blank lines before a second front-matter fence are read correctly
